@@ -10,8 +10,10 @@ async function api(url, method = 'GET', body) {
     headers: { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || 'Cannot reach the server');
+  const isJson = (res.headers.get('content-type') || '').includes('application/json');
+  const data = isJson ? await res.json().catch(() => null) : null;
+  if (!res.ok) throw new Error(data?.message || 'Cannot reach the server');
+  if (!isJson || data === null) throw new Error('Backend API is not connected yet. Set VITE_API_URL in your hosting settings.');
   return data;
 }
 const inr = (p) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(p / 100);
@@ -619,7 +621,9 @@ function Dashboard({ user, onLogout, isLight, onToggleTheme }) {
   const load = useCallback(async () => {
     try {
       const [a, t] = await Promise.all([api('/accounts'), api('/transactions?month=' + month)]);
-      setAccounts(a); setList(t); setError('');
+      setAccounts(Array.isArray(a) ? a : []);
+      setList(Array.isArray(t) ? t : []);
+      setError('');
     } catch (x) { setError(x.message); }
   }, [month]);
   useEffect(() => { load(); }, [load]);
@@ -1048,7 +1052,11 @@ function App() {
     document.documentElement.classList.toggle('light', isLight);
     localStorage.setItem('paisatrack-theme', isLight ? 'light' : 'dark');
   }, [isLight]);
-  useEffect(() => { api('/auth/me').then(setUser).catch(() => setUser(null)); }, []);
+  useEffect(() => {
+    api('/auth/me')
+      .then((u) => setUser(u && u.email ? u : null))
+      .catch(() => setUser(null));
+  }, []);
   const toggleTheme = () => setIsLight((v) => !v);
   if (user === undefined) {
     return (
